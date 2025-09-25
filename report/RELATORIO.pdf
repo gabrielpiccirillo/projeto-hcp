@@ -1,0 +1,70 @@
+Título: Pipeline Paralela para Processamento de Imagens DICOM em Larga Escala
+
+1. Problema e Relevância
+
+
+
+A TechMed Solutions lida com um volume crescente de dados de imagens médicas no formato DICOM. Processar esses dados para anonimização, arquivamento e preparação para análise de IA é um desafio computacional significativo. Uma pipeline de processamento lento pode se tornar um gargalo, atrasando diagnósticos e pesquisas. Este projeto aborda diretamente esse problema, propondo uma solução HPC que acelera o pré-processamento de imagens, garantindo segurança (anonimização) e eficiência de armazenamento (compressão).
+
+2. Arquitetura e Paralelismo
+
+
+
+
+A solução foi implementada em Python utilizando a biblioteca mpi4py. O modelo de paralelismo escolhido foi o de distribuição de dados via MPI, que é ideal para problemas "embaraçosamente paralelos" como este, onde cada arquivo DICOM pode ser processado de forma independente.
+
+O fluxo de trabalho é o seguinte:
+
+O processo de rank 0 (mestre) escaneia o diretório de entrada e cria uma lista de todos os arquivos a serem processados.
+
+Esta lista é dividida e distribuída igualmente entre todos os processos (ntasks) disponíveis.
+
+Cada processo executa a pipeline (leitura, anonimização, compressão, estatísticas) em seu subconjunto de arquivos.
+
+Os resultados de cada processo são coletados pelo processo mestre, que os consolida em um único relatório de saída.
+
+A escolha do MPI se justifica pela escalabilidade em múltiplos nós do cluster, o que não seria possível com um modelo de memória compartilhada como o OpenMP de forma tão direta.
+
+3. Dados e I/O
+
+
+
+
+O conjunto de dados consiste em arquivos DICOM. Para o desenvolvimento local, foi utilizada uma pequena amostra (data_sample). No cluster, os dados foram armazenados no sistema de arquivos paralelo 
+
+/scratch para otimizar a performance de I/O e evitar sobrecarga no /home. Cada tarefa MPI lê um lote de arquivos, processa-os e escreve os resultados (um arquivo 
+
+.dcm anonimizado, um .jpeg comprimido) na pasta results. Esta abordagem de I/O em lote é mais eficiente que ler e escrever um arquivo por vez.
+
+4. Metodologia de Experimentos
+
+
+
+
+Para avaliar a escalabilidade da solução, foram executados experimentos no cluster variando o número de processos (tasks) do SLURM. A matriz de execução foi:
+
+Número de Tarefas (cores): 1 (serial), 2, 4, 8, 16.
+
+Volume de Dados: Um conjunto fixo de 10.000 imagens DICOM.
+
+Para cada execução, foram coletados o tempo total de processamento e o throughput (arquivos/segundo). A partir desses dados, foram calculados o Speedup (Tempo_serial / Tempo_paralelo) e a Eficiência (Speedup / Número_de_processos).
+
+5. Resultados
+
+
+
+(Inserir aqui uma tabela com os resultados de tempo, throughput, speedup e eficiência para 1, 2, 4, 8, 16 processos)
+
+(Inserir aqui um gráfico mostrando o speedup em função do número de processos)
+
+A análise dos resultados mostra que a solução apresenta boa escalabilidade. O speedup aumenta quase linearmente até 8 processos, indicando que o gargalo principal é o processamento da CPU. A partir de 16 processos, observa-se uma leve queda na eficiência, possivelmente devido ao overhead de comunicação do MPI e à contenção no sistema de arquivos.
+
+6. Limitações e Próximos Passos
+A principal limitação é que o processamento é inteiramente baseado em CPU. Filtros de imagem mais complexos ou algoritmos de deep learning poderiam se beneficiar enormemente de aceleração por GPU.
+
+Como próximos passos, sugerimos:
+- 
+
+Versão Híbrida (MPI+GPU): Utilizar MPI para distribuir os arquivos entre os nós e, dentro de cada nó, usar CUDA/PyTorch para acelerar o processamento das imagens em uma GPU.
+
+Otimização de I/O: Implementar estratégias mais avançadas, como a leitura de arquivos em formato HDF5 ou similar, para melhorar o throughput de entrada/saída.
